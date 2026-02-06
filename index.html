@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>পোস্টার ড্যাশ - নির্বাচনী অভিযান</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #222; font-family: 'Arial', sans-serif; }
+        canvas { display: block; background: #555; }
+        
+        /* মেনু ও স্ক্রিন স্টাইল */
+        #menu, #game-over {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); color: white;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 100; text-align: center;
+        }
+        .char-container { display: flex; gap: 20px; margin-top: 20px; }
+        .char-card { 
+            border: 3px solid #fff; padding: 10px; border-radius: 10px; cursor: pointer;
+            transition: 0.3s; width: 120px;
+        }
+        .char-card:hover { border-color: #ffeb3b; transform: scale(1.1); }
+        .char-card img { width: 100%; border-radius: 5px; }
+
+        #ui {
+            position: absolute; top: 10px; width: 100%; text-align: center;
+            color: white; font-size: 20px; pointer-events: none; z-index: 10;
+        }
+        button { 
+            padding: 15px 30px; font-size: 18px; cursor: pointer; 
+            border-radius: 30px; border: none; background: #ffeb3b; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="menu">
+        <h1>পোস্টার ড্যাশ ২০২৬</h1>
+        <p>আপনার নেতা নির্বাচন করুন:</p>
+        <div class="char-container">
+            <div class="char-card" onclick="startGame('khalid')">
+                <img src="khalid.png" alt="খালিদুজ্জামান">
+                <p>ড. খালিদুজ্জামান</p>
+            </div>
+            <div class="char-card" onclick="startGame('tarique')">
+                <img src="tarique.png" alt="তারেক রহমান">
+                <p>তারেক রহমান</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="ui" style="display: none;">
+        পোস্টার লাগানো হয়েছে: <span id="score">০</span> | সময়: <span id="timer">৬০</span>স
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="game-over" style="display: none;">
+        <h1 id="final-msg">গেম ওভার!</h1>
+        <p id="final-score"></p>
+        <button onclick="location.reload()">আবার খেলুন</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let score = 0, timeLeft = 60, isGameOver = false, gameSpeed = 6;
+        let selectedChar = '';
+
+        // ইমেজ অবজেক্টস
+        const imgPlayer = new Image();
+        const imgPoster = new Image();
+        const imgPolice = new Image(); imgPolice.src = 'police.png';
+        const imgPothole = new Image(); imgPothole.src = 'pothole.png';
+
+        const player = { x: 50, y: 0, width: 80, height: 110, dy: 0, jumpForce: 16, gravity: 0.7, grounded: false };
+        const obstacles = [], posters = [];
+
+        function startGame(char) {
+            selectedChar = char;
+            imgPlayer.src = char + '.png';
+            imgPoster.src = 'poster_' + char + '.png';
+            
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('ui').style.display = 'block';
+            
+            player.y = canvas.height - 160;
+            
+            // স্পনিং শুরু
+            setInterval(spawnObstacle, 1800);
+            setInterval(spawnPoster, 1200);
+            
+            // টাইমার
+            const timerInt = setInterval(() => {
+                if(!isGameOver) {
+                    timeLeft--;
+                    document.getElementById('timer').innerText = timeLeft;
+                    if(timeLeft <= 0) endGame("সময় শেষ! দারুণ খেলেছেন।");
+                } else clearInterval(timerInt);
+            }, 1000);
+
+            update();
+        }
+
+        function spawnObstacle() {
+            if (isGameOver) return;
+            obstacles.push({ x: canvas.width, y: canvas.height - 110, width: 60, height: 60, img: Math.random() > 0.5 ? imgPolice : imgPothole });
+        }
+
+        function spawnPoster() {
+            if (isGameOver) return;
+            posters.push({ x: canvas.width, y: canvas.height - 280 - Math.random() * 100, width: 50, height: 70, collected: false });
+        }
+
+        function jump() {
+            if (player.grounded && !isGameOver) {
+                player.dy = -player.jumpForce;
+                player.grounded = false;
+            }
+        }
+
+        window.addEventListener('touchstart', jump);
+        window.addEventListener('mousedown', jump);
+
+        function update() {
+            if (isGameOver) return;
+
+            // গ্রাভিটি ও মুভমেন্ট
+            player.dy += player.gravity;
+            player.y += player.dy;
+
+            if (player.y + player.height > canvas.height - 50) {
+                player.y = canvas.height - 50 - player.height;
+                player.dy = 0;
+                player.grounded = true;
+            }
+
+            // বাধা মুভমেন্ট
+            obstacles.forEach((o, i) => {
+                o.x -= gameSpeed;
+                if (o.x + o.width < 0) obstacles.splice(i, 1);
+                // কলিশন
+                if (player.x < o.x + o.width - 10 && player.x + player.width > o.x + 10 &&
+                    player.y < o.y + o.height - 10 && player.y + player.height > o.y + 10) {
+                    endGame("পুলিশের বাধার কারণে অভিযান স্থগিত!");
+                }
+            });
+
+            // পোস্টার মুভমেন্ট
+            posters.forEach((p, i) => {
+                p.x -= gameSpeed;
+                if (!p.collected && player.x < p.x + p.width && player.x + player.width > p.x &&
+                    player.y < p.y + p.height && player.y + player.height > p.y) {
+                    p.collected = true;
+                    score++;
+                    document.getElementById('score').innerText = score;
+                }
+                if (p.x + p.width < 0) posters.splice(i, 1);
+            });
+
+            gameSpeed += 0.002;
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // রাস্তা ও দেয়াল (সহজ ভিউ)
+            ctx.fillStyle = '#444'; ctx.fillRect(0, canvas.height - 50, canvas.width, 50); // রাস্তা
+            ctx.fillStyle = '#333'; ctx.fillRect(0, 0, canvas.width, canvas.height - 50); // দেয়াল
+
+            // প্লেয়ার
+            ctx.drawImage(imgPlayer, player.x, player.y, player.width, player.height);
+
+            // বাধা ও পোস্টার
+            obstacles.forEach(o => ctx.drawImage(o.img, o.x, o.y, o.width, o.height));
+            posters.forEach(p => {
+                if(!p.collected) ctx.drawImage(imgPoster, p.x, p.y, p.width, p.height);
+            });
+        }
+
+        function endGame(msg) {
+            isGameOver = true;
+            document.getElementById('game-over').style.display = 'flex';
+            document.getElementById('final-msg').innerText = msg;
+            document.getElementById('final-score').innerText = "মোট পোস্টার লাগানো হয়েছে: " + score;
+        }
+    </script>
+</body>
+</html>
